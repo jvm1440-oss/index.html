@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CUREKING</title>
+    <style>
+        :root {
+            --bg: #1a1e21; /* Dark slate matching logo background */
+            --surface: #24292d; /* Slightly lighter slate for cards */
+            --primary: #c2a370; /* CUREKING Gold */
+            --secondary: #8c7355; /* Earthy antler brown */
+            --error: #cf6679; 
+            --text: #e0e0e0; 
+            --text-muted: #a0a0a0;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg); color: var(--text); margin: 0; padding: 10px;
+            display: flex; justify-content: center;
+        }
+        
+        /* PIN Screen Styles */
+        #pinOverlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: var(--bg); display: flex; flex-direction: column;
+            justify-content: center; align-items: center; z-index: 2000;
+        }
+        .pin-box {
+            background: var(--surface); padding: 30px; border-radius: 12px;
+            text-align: center; box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+            max-width: 320px; width: 100%; box-sizing: border-box;
+        }
+        #pinInput {
+            text-align: center; letter-spacing: 10px; font-size: 1.5em; font-weight: bold;
+        }
+        #apiKeySetup {
+            text-align: center; font-size: 0.9em; margin-top: 15px; letter-spacing: normal; background: #1a1e21;
+        }
+
+        .container {
+            max-width: 550px; width: 100%; background: var(--surface);
+            padding: 20px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+            box-sizing: border-box;
+        }
+        h1, h2 { text-align: center; color: var(--primary); margin-top: 0; }
+        h2.secondary { color: var(--secondary); }
+        label { display: block; margin-top: 15px; font-weight: bold; font-size: 0.9em; }
+        input, select, textarea {
+            width: 100%; padding: 12px; margin-top: 5px; background: #1a1e21;
+            border: 1px solid #3b434a; color: white; border-radius: 6px; box-sizing: border-box;
+            font-size: 16px; 
+        }
+        textarea { resize: vertical; font-family: monospace; }
+        .row { display: flex; gap: 10px; } .col { flex: 1; }
+        button, .btn-upload {
+            width: 100%; padding: 15px; margin-top: 25px; background: var(--primary);
+            color: #000; border: none; border-radius: 6px; font-size: 1.1em; font-weight: bold; cursor: pointer;
+            transition: background 0.2s; text-align: center; display: inline-block; box-sizing: border-box;
+        }
+        button:hover, .btn-upload:hover { background: #d4b581; }
+        .btn-secondary { background: var(--secondary); margin-top: 10px; color: white; }
+        .btn-secondary:hover { background: #9e8465; }
+        .btn-small { padding: 8px; margin-top: 5px; font-size: 0.9em; }
+        .btn-danger { background: var(--error); color: white; }
+        .btn-danger:hover { background: #a54f5f; }
+        
+        /* The !important flag forces the element to hide */
+        .hidden { display: none !important; }
+        
+        .results-box { margin-top: 20px; padding: 15px; background: #252525; border-left: 4px solid var(--primary); border-radius: 6px; }
+        .recipe-item { display: flex; justify-content: space-between; border-bottom: 1px solid #444; padding: 8px 0; }
+        .tabs { display: flex; margin-bottom: 20px; border-bottom: 2px solid #333; }
+        .tab { flex: 1; text-align: center; padding: 10px; cursor: pointer; color: var(--text-muted); font-size: 0.95em;}
+        .tab.active { border-bottom: 2px solid var(--primary); color: var(--primary); font-weight: bold; }
+        .warning { color: var(--error); font-size: 0.85em; margin-top: 10px; line-height: 1.4; }
+        
+        .favorite-card {
+            background: #2a2a2a; border-radius: 8px; padding: 15px; margin-top: 15px;
+            border-left: 4px solid var(--secondary);
+        }
+        .favorite-title { font-size: 1.2em; font-weight: bold; color: var(--secondary); margin-bottom: 10px;}
+        .save-box { margin-top: 15px; padding-top: 15px; border-top: 1px dashed #555; }
+        
+        /* Loading Overlay Styles */
+        #loadingOverlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.8); display: flex; flex-direction: column;
+            justify-content: center; align-items: center; z-index: 1000;
+        }
+        .spinner {
+            border: 6px solid #333; border-top: 6px solid var(--secondary);
+            border-radius: 50%; width: 50px; height: 50px; animation: spin 1s linear infinite;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+
+<!-- RESTRICTED PIN OVERLAY -->
+<div id="pinOverlay">
+    <div class="pin-box">
+        <h2 style="color: var(--primary); margin-bottom: 5px;">CUREKING</h2>
+        <p style="color: var(--text-muted); font-size: 0.85em; margin-top: 0; margin-bottom: 20px;">Restricted Access</p>
+        
+        <input type="password" id="pinInput" placeholder="Enter PIN" maxlength="10">
+        
+        <!-- Only shown first time to save key locally -->
+        <input type="password" id="apiKeySetup" placeholder="Paste Gemini API Key here" title="Your API key will only be saved locally on your device.">
+        
+        <button class="btn-secondary" onclick="checkPin()">Unlock App</button>
+        
+        <p id="pinError" class="hidden" style="color: var(--error); margin-top: 15px; font-weight: bold;">Incorrect PIN</p>
+    </div>
+</div>
+
+<!-- Loading Overlay -->
+<div id="loadingOverlay" class="hidden">
+    <div class="spinner"></div>
+    <h3 style="color: var(--secondary); margin-top: 20px;">AI Analyzing Image...</h3>
+    <p style="color: var(--text-muted); font-size: 0.9em;">Extracting ingredients and stripping instructions.</p>
+</div>
+
+<!-- MAIN APP CONTENT (Hidden behind PIN overlay initially) -->
+<div class="container" id="mainApp" style="display: none;">
+    
+    <!-- CUREKING LOGO -->
+    <div style="text-align: center; margin-bottom: 20px;">
+        <img src="Gemini_Generated_Image_v2b5d2v2b5d2v2b5.png" alt="CUREKING Logo" style="max-width: 100%; height: auto; border-radius: 8px;">
+    </div>
+
+    <div class="tabs">
+        <div class="tab active" id="tab-scanner" onclick="switchTab('scanner')">Scanner</div>
+        <div class="tab" id="tab-cure" onclick="switchTab('cure')">Cure Engine</div>
+        <div class="tab" id="tab-favorites" onclick="switchTab('favorites')">Favorites</div>
+    </div>
+
+    <!-- 1. SMART RECIPE SCANNER SECTION -->
+    <div id="section-scanner">
+        <h2 class="secondary">AI Recipe Scanner</h2>
+        <p style="font-size: 0.85em; color: var(--text-muted);">Take a photo of a recipe, or paste text below.</p>
+        
+        <!-- CAMERA INTEGRATION -->
+        <label for="cameraInput" class="btn-upload" style="background: var(--secondary); color: black;">
+            📸 Take Photo or Upload Image
+        </label>
+        <input type="file" id="cameraInput" accept="image/*" capture="environment" class="hidden" onchange="handleImageUpload(event)">
+        
+        <label style="margin-top: 20px;">Raw Recipe Text</label>
+        <textarea id="rawRecipeText" rows="6">Original Batch: 5 lbs meat
+10 g Black Pepper
+1.5 Tbsp Garlic Powder
+0.5 oz Mustard Seed
+2 tsp Paprika</textarea>
+
+        <div class="row">
+            <div class="col">
+                <label>Original Weight</label>
+                <input type="number" id="scanOrigWeight" value="5" step="0.01">
+            </div>
+            <div class="col">
+                <label>Intended Weight</label>
+                <input type="number" id="scanNewWeight" placeholder="e.g. 12" step="0.01">
+            </div>
+        </div>
+
+        <button onclick="processScannedRecipe()">Scale Ingredients</button>
+
+        <div id="scannerResults" class="results-box hidden">
+            <h3 style="margin-top:0; color:var(--secondary);" id="multiplierHeader"></h3>
+            <div id="ingredientList"></div>
+            
+            <button class="btn-secondary btn-small" style="width: auto; margin-bottom: 15px;" onclick="addIngredientRow()">+ Add Ingredient</button>
+            
+            <div class="save-box">
+                <label>Recipe Name to Save</label>
+                <input type="text" id="recipeSaveName" placeholder="e.g. Jalapeno Summer Sausage">
+                <button class="btn-secondary btn-small" onclick="saveRecipeToFavorites()">Save to Favorites</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. CURE ENGINE SECTION -->
+    <div id="section-cure" class="hidden">
+        <h2>EQ Curing Engine</h2>
+        
+        <label>Product Type</label>
+        <select id="productType" onchange="toggleWaterInput()">
+            <option value="bacon">Bacon (Dry Cure) - 2.25% Salt</option>
+            <option value="sausage">Sausage (Dry Cure) - 1.8% Salt</option>
+            <option value="jerky">Jerky (Dry Cure) - 2.0% Salt</option>
+            <option value="ham">Ham (Wet Brine) - 2.5% Salt</option>
+            <option value="pastrami">Pastrami (Wet Brine) - 2.5% Salt</option>
+        </select>
+
+        <div class="row">
+            <div class="col">
+                <label>Meat Weight</label>
+                <input type="number" id="meatWeight" step="0.01" placeholder="e.g. 5">
+            </div>
+            <div class="col">
+                <label>Unit</label>
+                <select id="meatUnit">
+                    <option value="lbs">Pounds (lbs)</option>
+                    <option value="kg">Kilograms (kg)</option>
+                    <option value="g">Grams (g)</option>
+                </select>
+            </div>
+        </div>
+
+        <div id="waterGroup" class="hidden">
+            <label>Water Weight (Required for Wet Brine)</label>
+            <div class="row">
+                <div class="col"><input type="number" id="waterWeight" step="0.01" placeholder="e.g. 2"></div>
+                <div class="col">
+                    <select id="waterUnit">
+                        <option value="lbs">Pounds (lbs)</option>
+                        <option value="kg">Kilograms (kg)</option>
+                        <option value="g">Grams (g)</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        <label>Curing Agent</label>
+        <select id="cureAgent" onchange="toggleNaturalInput()">
+            <option value="pp1">Prague Powder #1 (6.25% Nitrite)</option>
+            <option value="natural">Natural Cure (Celery/Cherry Powder)</option>
+        </select>
+
+        <div id="naturalGroup" class="hidden">
+            <label>Manufacturer Stated Usage Rate (%)</label>
+            <input type="number" id="naturalRate" step="0.01" placeholder="e.g. 0.4">
+            <div class="warning">⚠️ You must input the exact percentage recommended by the powder manufacturer.</div>
+        </div>
+
+        <label>Output Measurement Target</label>
+        <select id="outputUnit">
+            <option value="g">Grams (g) - RECOMMENDED</option>
+            <option value="oz">Ounces (oz) - Decimal strictly required</option>
+        </select>
+
+        <label style="display:flex; align-items:flex-start; gap: 10px; margin-top:20px; color:var(--error); font-size: 0.9em;">
+            <input type="checkbox" id="liabilityCheck" style="width:20px; height:20px; margin-top: 2px;">
+            I agree that I am solely responsible for safe execution, temperature control, and accurate scale calibration.
+        </label>
+
+        <button onclick="calculateCure()">Calculate Cure Variables</button>
+
+        <div id="cureResults" class="results-box hidden"></div>
+    </div>
+
+    <!-- 3. FAVORITES SECTION -->
+    <div id="section-favorites" class="hidden">
+        <h2 class="secondary">Saved Recipes</h2>
+        <p style="font-size: 0.85em; color: var(--text-muted);">Your custom scaled recipes are saved locally on this device.</p>
+        <div id="favoritesList"></div>
+    </div>
+
+</div>
+
+<script>
+    // --- PIN LOCK CONFIGURATION ---
+    const APP_PIN = "157649"; // New 6-digit code
+
+    const LBS_TO_G = 453.592;
+    const KG_TO_G = 1000;
+    const G_TO_OZ = 0.035274;
+
+    window.onload = function() {
+        // Hide API key input if it's already saved locally
+        if (localStorage.getItem('safecure_api_key')) {
+            document.getElementById('apiKeySetup').style.display = 'none';
+        }
+
+        // Check if user already unlocked the app in a previous session
+        if (localStorage.getItem('safecure_unlocked') === 'true') {
+            document.getElementById('pinOverlay').classList.add('hidden');
+            document.getElementById('mainApp').style.display = 'block';
+            renderFavorites();
+        } else {
+            // Keep the app hidden and show the PIN screen
+            document.getElementById('pinOverlay').classList.remove('hidden');
+            document.getElementById('mainApp').style.display = 'none';
+        }
+    };
+
+    // --- PIN LOGIC ---
+    function checkPin() {
+        const input = document.getElementById('pinInput').value;
+        const apiInput = document.getElementById('apiKeySetup').value;
+        const errorMsg = document.getElementById('pinError');
+        
+        if (input === APP_PIN) {
+            // Save API key if provided
+            if (apiInput) {
+                localStorage.setItem('safecure_api_key', apiInput);
+            }
+
+            // Unlock successful
+            localStorage.setItem('safecure_unlocked', 'true');
+            document.getElementById('pinOverlay').classList.add('hidden');
+            document.getElementById('mainApp').style.display = 'block';
+            errorMsg.classList.add('hidden');
+            renderFavorites();
+        } else {
+            // Unlock failed
+            errorMsg.classList.remove('hidden');
+            document.getElementById('pinInput').value = ''; // clear input
+        }
+    }
+
+    // Allow user to hit "Enter" on their keyboard to submit PIN
+    document.getElementById("pinInput").addEventListener("keypress", function(event) {
+        if (event.key === "Enter") {
+            event.preventDefault();
+            checkPin();
+        }
+    });
+
+    // --- APP NAVIGATION ---
+    function switchTab(tab) {
+        document.getElementById('tab-scanner').classList.remove('active');
+        document.getElementById('tab-cure').classList.remove('active');
+        document.getElementById('tab-favorites').classList.remove('active');
+        
+        document.getElementById('section-scanner').classList.add('hidden');
+        document.getElementById('section-cure').classList.add('hidden');
+        document.getElementById('section-favorites').classList.add('hidden');
+        
+        document.getElementById('tab-' + tab).classList.add('active');
+        document.getElementById('section-' + tab).classList.remove('hidden');
+
+        if(tab === 'favorites') renderFavorites();
+    }
+
+    // --- GEMINI AI VISION ENGINE ---
+    async function handleImageUpload(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        document.getElementById('loadingOverlay').classList.remove('hidden');
+
+        try {
+            // 1. Compress the image before sending
+            const compressedBase64 = await new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        const canvas = document.createElement('canvas');
+                        const ctx = canvas.getContext('2d');
+                        
+                        const maxWidth = 1000;
+                        const scaleSize = Math.min(1, maxWidth / img.width);
+                        canvas.width = img.width * scaleSize;
+                        canvas.height = img.height * scaleSize;
+                        
+                        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                        const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+                        resolve(dataUrl.split(',')[1]);
+                    };
+                    img.onerror = reject;
+                    img.src = e.target.result;
+                };
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+            });
+
+            // 2. Setup Gemini AI Payload
+            let apiKey = ""; // Default empty for Canvas environment
+            if (!apiKey) {
+                apiKey = localStorage.getItem('safecure_api_key') || "";
+            }
+
+            if (!apiKey) {
+                alert("API Key is missing! Please refresh and enter it on the PIN screen.");
+                document.getElementById('loadingOverlay').classList.add('hidden');
+                return;
+            }
+
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+
+            const payload = {
+                contents: [{
+                    role: "user",
+                    parts: [
+                        { text: "Extract ONLY the ingredients from this recipe image. Ignore all cooking instructions, prep steps, narrative text, and batch sizes. Format the output as a simple list, one ingredient per line. Start each line with the numeric amount, followed by the unit and ingredient name. Convert any fractions (like 1/2) to decimals (like 0.5). Return ONLY the plain text list." },
+                        { inlineData: { mimeType: "image/jpeg", data: compressedBase64 } }
+                    ]
+                }]
+            };
+
+            // 3. Robust Fetch with Retries
+            const delays = [1000, 2000, 4000, 8000, 16000];
+            let result = null;
+            
+            for (let i = 0; i < delays.length; i++) {
+                try {
+                    const response = await fetch(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    
+                    if (response.ok) {
+                        result = await response.json();
+                        break;
+                    }
+                } catch (err) {
+                    // Silently catch and retry
+                }
+                if (i < delays.length - 1) {
+                    await new Promise(r => setTimeout(r, delays[i]));
+                }
+            }
+
+            if (!result) {
+                throw new Error("Unable to reach the AI scanner at this time.");
+            }
+
+            // 4. Update the text box with the clean AI response
+            const extractedText = result.candidates?.[0]?.content?.parts?.[0]?.text || "";
+            document.getElementById('rawRecipeText').value = extractedText.trim();
+            
+            // Auto-trigger the scaling function
+            processScannedRecipe();
+
+        } catch (error) {
+            console.error("AI Scanning Error:", error);
+            alert("Failed to analyze image. Please ensure the image is clear and try again.");
+        } finally {
+            document.getElementById('loadingOverlay').classList.add('hidden');
+            event.target.value = '';
+        }
+    }
+
+    // --- SCANNER ENGINE ---
+    function processScannedRecipe() {
+        const origW = parseFloat(document.getElementById('scanOrigWeight').value);
+        const newW = parseFloat(document.getElementById('scanNewWeight').value);
+        let rawText = document.getElementById('rawRecipeText').value;
+
+        if (!origW || !newW || origW <= 0) {
+            alert("Please ensure both original and intended batch weights are filled.");
+            return;
+        }
+
+        const multiplier = newW / origW;
+        document.getElementById('multiplierHeader').innerText = `Scaled x${multiplier.toFixed(2)} (For ${newW} weight)`;
+
+        const lines = rawText.split('\n');
+        const listDiv = document.getElementById('ingredientList');
+        listDiv.innerHTML = ''; 
+
+        let itemsFound = 0;
+
+        lines.forEach(line => {
+            // Clean up any weird bullet points
+            let cleanLine = line.replace(/^[\-\*\•\>]\s*/, '').trim();
+
+            // Since the AI pre-filtered instructions, we just look for a number at the start of the line
+            const match = cleanLine.match(/^([0-9]*\.?[0-9]+)\s*(.*)/);
+            if (match) {
+                const amount = parseFloat(match[1]);
+                const ingredientAndUnit = match[2];
+                const scaledAmount = (amount * multiplier).toFixed(2);
+
+                addIngredientRow(scaledAmount, ingredientAndUnit);
+                itemsFound++;
+            }
+        });
+
+        if (itemsFound === 0) {
+            listDiv.innerHTML = "<p style='color:var(--error);'>Could not detect any measured ingredients. Ensure the text has a number at the start of each ingredient line.</p>";
+        }
+
+        document.getElementById('scannerResults').classList.remove('hidden');
+    }
+
+    function addIngredientRow(amount = "", ingredient = "") {
+        const listDiv = document.getElementById('ingredientList');
+        if (listDiv.querySelector('p')) {
+            listDiv.innerHTML = '';
+        }
+        
+        const itemHtml = `
+            <div class="recipe-item" style="display:flex; gap:10px; align-items:center; border:none; padding: 4px 0;">
+                <input type="number" step="0.01" class="edit-amount" value="${amount}" style="width: 80px; padding: 8px; margin: 0; background: #ffffff; color: #2c3e50; border: 1px solid #bdc3c7; border-radius: 4px;">
+                <input type="text" class="edit-ingredient" value="${ingredient}" style="flex: 1; padding: 8px; margin: 0; background: #ffffff; color: #2c3e50; border: 1px solid #bdc3c7; border-radius: 4px;">
+                <button class="btn-danger" style="width: auto; padding: 8px 12px; margin: 0; font-size: 0.9em; border-radius: 4px;" onclick="this.parentElement.remove()">X</button>
+            </div>`;
+        listDiv.insertAdjacentHTML('beforeend', itemHtml);
+    }
+
+    // --- FAVORITES ENGINE ---
+    function saveRecipeToFavorites() {
+        const name = document.getElementById('recipeSaveName').value.trim();
+        if(!name) { alert("Please give your recipe a name before saving."); return; }
+
+        let finalHTML = "";
+        const items = document.querySelectorAll('#ingredientList .recipe-item');
+        
+        if(items.length === 0) { alert("No scaled ingredients found to save."); return; }
+
+        items.forEach(item => {
+            const amountInput = item.querySelector('.edit-amount');
+            const ingredientInput = item.querySelector('.edit-ingredient');
+            if(amountInput && ingredientInput) {
+                const amount = amountInput.value;
+                const ingredient = ingredientInput.value;
+                if(amount || ingredient) {
+                    finalHTML += `<div class="recipe-item"><span>${ingredient}</span><strong>${amount}</strong></div>`;
+                }
+            }
+        });
+
+        if(!finalHTML) { alert("No valid ingredients to save."); return; }
+
+        let favorites = JSON.parse(localStorage.getItem('safecure_favorites')) || [];
+        favorites.push({ id: Date.now(), name: name, ingredientsHTML: finalHTML });
+        localStorage.setItem('safecure_favorites', JSON.stringify(favorites));
+        
+        alert("Recipe saved successfully!");
+        document.getElementById('recipeSaveName').value = ""; 
+    }
+
+    function renderFavorites() {
+        const listDiv = document.getElementById('favoritesList');
+        let favorites = JSON.parse(localStorage.getItem('safecure_favorites')) || [];
+        listDiv.innerHTML = ""; 
+
+        if(favorites.length === 0) {
+            listDiv.innerHTML = "<p style='color:var(--text-muted);'>No saved recipes yet. Scale a recipe in the Scanner tab to save it here.</p>";
+            return;
+        }
+
+        favorites.forEach(recipe => {
+            const card = document.createElement('div');
+            card.className = 'favorite-card';
+            card.innerHTML = `
+                <div class="favorite-title">${recipe.name}</div>
+                <div>${recipe.ingredientsHTML}</div>
+                <button class="btn-small btn-danger" style="margin-top: 15px;" onclick="deleteFavorite(${recipe.id})">Delete Recipe</button>
+            `;
+            listDiv.appendChild(card);
+        });
+    }
+
+    function deleteFavorite(id) {
+        if(confirm("Are you sure you want to delete this recipe?")) {
+            let favorites = JSON.parse(localStorage.getItem('safecure_favorites')) || [];
+            favorites = favorites.filter(recipe => recipe.id !== id);
+            localStorage.setItem('safecure_favorites', JSON.stringify(favorites));
+            renderFavorites(); 
+        }
+    }
+
+    // --- CURE ENGINE ---
+    function toGrams(weight, unit) {
+        if (unit === 'lbs') return weight * LBS_TO_G;
+        if (unit === 'kg') return weight * KG_TO_G;
+        return weight; 
+    }
+
+    function toggleWaterInput() {
+        const type = document.getElementById('productType').value;
+        const waterGroup = document.getElementById('waterGroup');
+        if (type === 'ham' || type === 'pastrami') waterGroup.classList.remove('hidden');
+        else waterGroup.classList.add('hidden');
+    }
+
+    function toggleNaturalInput() {
+        const agent = document.getElementById('cureAgent').value;
+        const natGroup = document.getElementById('naturalGroup');
+        if (agent === 'natural') natGroup.classList.remove('hidden');
+        else natGroup.classList.add('hidden');
+    }
+
+    function calculateCure() {
+        if (!document.getElementById('liabilityCheck').checked) {
+            alert("You must agree to the liability waiver to calculate.");
+            return;
+        }
+
+        const meatW = parseFloat(document.getElementById('meatWeight').value);
+        if (!meatW || meatW <= 0) { alert("Please enter a valid meat weight."); return; }
+
+        const meatUnit = document.getElementById('meatUnit').value;
+        let totalGrams = toGrams(meatW, meatUnit);
+
+        const type = document.getElementById('productType').value;
+        if (type === 'ham' || type === 'pastrami') {
+            const waterW = parseFloat(document.getElementById('waterWeight').value);
+            if (!waterW || waterW <= 0) { alert("Wet brines require a water weight."); return; }
+            const waterUnit = document.getElementById('waterUnit').value;
+            totalGrams += toGrams(waterW, waterUnit);
+        }
+
+        let saltPercent = 0.02; 
+        if (type === 'bacon') saltPercent = 0.0225;
+        if (type === 'sausage') saltPercent = 0.018;
+        if (type === 'jerky') saltPercent = 0.02;
+        if (type === 'ham' || type === 'pastrami') saltPercent = 0.025;
+
+        const cureAgent = document.getElementById('cureAgent').value;
+        let cureAmountGrams = 0, saltToSubtract = 0, agentName = "";
+
+        if (cureAgent === 'pp1') {
+            cureAmountGrams = totalGrams * 0.0025;
+            agentName = "Prague Powder #1 (Cure #1)";
+            saltToSubtract = cureAmountGrams * 0.9375;
+        } else {
+            const rate = parseFloat(document.getElementById('naturalRate').value);
+            if (!rate || rate <= 0) { alert("Please enter the manufacturer's usage rate for natural cure."); return; }
+            cureAmountGrams = totalGrams * (rate / 100);
+            agentName = "Natural Cure Powder";
+            saltToSubtract = 0; 
+        }
+
+        let totalSaltGrams = totalGrams * saltPercent;
+        let addedSaltGrams = totalSaltGrams - saltToSubtract;
+
+        displayCureResults(cureAmountGrams, addedSaltGrams, agentName);
+    }
+
+    function displayCureResults(cureGrams, saltGrams, agentName) {
+        const outUnit = document.getElementById('outputUnit').value;
+        const resultsBox = document.getElementById('cureResults');
+        let cureVal, saltVal, unitLabel;
+
+        if (outUnit === 'oz') {
+            cureVal = (cureGrams * G_TO_OZ).toFixed(3);
+            saltVal = (saltGrams * G_TO_OZ).toFixed(3);
+            unitLabel = "oz";
+        } else {
+            cureVal = cureGrams.toFixed(1);
+            saltVal = saltGrams.toFixed(1);
+            unitLabel = "g";
+        }
+
+        resultsBox.innerHTML = `
+            <h3 style="margin-top:0; color:var(--primary);">Precise Measurements</h3>
+            <p><strong>${agentName}:</strong> ${cureVal} ${unitLabel}</p>
+            <p><strong>Kosher Salt:</strong> ${saltVal} ${unitLabel}</p>
+            <div class="warning">
+                <strong>CRITICAL:</strong> Measurements in ${unitLabel === 'oz' ? 'ounces' : 'grams'} require a highly sensitive digital micro-scale. Volumetric measurements (spoons/cups) are strictly prohibited for food safety.
+            </div>
+        `;
+        resultsBox.classList.remove('hidden');
+    }
+</script>
+
+</body>
+</html>
